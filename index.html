@@ -635,7 +635,7 @@ function packCore(c,items,order,extra){
   if(coreCache.has(key)){ const v=coreCache.get(key); coreCache.delete(key); coreCache.set(key,v); return v; }
   const L=c.L,W=c.W,H=c.H;
   const valid=items.filter(validItem);
-  const MAXU=3000;
+  const MAXU=15000;
   let units=[]; valid.forEach((it,i)=>{for(let k=0;k<it.qty;k++)units.push({it,ord:i})});
   let capped=0; if(units.length>MAXU){capped=units.length-MAXU;}
   const vol=it=>it.l*it.w*it.h;
@@ -796,7 +796,7 @@ function analyse(r){
 function warnings(r,a){
   const w=[]; const c=r.c;
   const reqKg=state.items.filter(validItem).reduce((s,it)=>s+it.kg*it.qty,0);
-  const why={space:'no space left',payload:'payload limit reached',door:'too large for the door opening',size:'larger than the container',cap:'over the 3,000-unit planning limit'};
+  const why={space:'no space left',payload:'payload limit reached',door:'too large for the door opening',size:'larger than the container',cap:'over the 15,000-unit planning limit'};
   if(r.validCount===0) w.push(['info','Info','Add cargo items to calculate a load plan.']);
   const bad=state.items.filter(it=>!validItem(it)&&(it.name||it.l||it.w||it.h));
   if(bad.length) w.push(['warn','Check',bad.map(it=>esc(it.name||'Unnamed item')).join(', ')+' '+(bad.length>1?'are':'is')+' missing a dimension or quantity and was skipped.']);
