@@ -333,6 +333,13 @@ textarea.copyfallback{width:100%;height:160px;font:12px var(--mono);background:v
         <label class="f">Max payload <span data-wu></span><input id="cP" type="number" step="any" inputmode="decimal"></label>
       </div>
       <div class="plate" id="plate" aria-label="Container summary"></div>
+      <div class="optrow">Real-world allowance<div class="opts" role="group" aria-label="Real-world allowance" id="allowOpts">
+        <button class="opt" type="button" data-allow="none">None</button>
+        <button class="opt" type="button" data-allow="tight">Tight</button>
+        <button class="opt" type="button" data-allow="normal">Normal</button>
+        <button class="opt" type="button" data-allow="careful">Careful</button>
+      </div></div>
+      <div class="hint" id="allowHint"></div>
       <label class="check"><input id="cCenter" type="checkbox"> <span>Centre a part load along the length <span class="hint">(leaves a gap at the front wall to brace)</span></span></label>
       <div class="hint" id="dimHint"></div>
       <div class="hint">Payloads are typical values. Use the CSC plate figure or your road weight limit, whichever is lower.</div>
@@ -777,7 +784,7 @@ function analyse(r){
   const c=r.c, vol=c.L*c.W*c.H;
   let used=0,mx=0,my=0,mz=0,front=0,leftSide=0,maxX=0,maxZ=0;
   for(const b of r.boxes){
-    used+=b.l*b.w*b.h; const cx=b.x+b.l/2, cy=b.y+b.w/2, cz=b.z+b.h/2;
+    used+=(b.it._v||b.l*b.w*b.h); const cx=b.x+b.l/2, cy=b.y+b.w/2, cz=b.z+b.h/2;
     mx+=b.kg*cx; my+=b.kg*cy; mz+=b.kg*cz;
     const half=c.L/2; const fpart=Math.max(0,Math.min(b.x+b.l,half)-b.x)/b.l; front+=b.kg*fpart;
     const hw=c.W/2; const lpart=Math.max(0,Math.min(b.y+b.w,hw)-b.y)/b.w; leftSide+=b.kg*lpart;
@@ -1068,7 +1075,7 @@ function renderContainer(){
   const custom=state.ctype==='CUSTOM';
   ['cL','cW','cH','cDW','cDH'].forEach(id=>{ const el=$('#'+id); el.readOnly=!custom; el.tabIndex=custom?0:-1; el.title=custom?'':'Standard size for this container. Choose Custom dimensions to change.'; });
   $('#dimHint').textContent=custom?'Enter the inside dimensions and door opening of your container.':'Inside dimensions and door opening are the standard values for this container type. Choose Custom dimensions to enter your own.';
-  $('#cCenter').checked=!!c.centerLen;
+  $('#cCenter').checked=!!c.centerLen; renderAllow();
   $('#cDW').value=r1(lenOut(c.doorW)); $('#cDH').value=r1(lenOut(c.doorH)); $('#cP').value=Math.round(wtOut(c.payload));
   renderPlate();
 }
@@ -1137,7 +1144,7 @@ function renderOptions(){
       <div class="oh"><span class="on">${STRATS[o.key].name}</span>${o.key===recKey?'<span class="rec">Recommended</span>':''}</div>
       <div class="mini">${drawMini(r)}</div>
       <div class="om">
-        <span>Loaded <b class="${lo?'bad':'good'}">${r.boxes.length}/${a.requested}</b></span>
+        <span>${r.allow&&r.allow!=='none'?'Realistic':'Loaded'} <b class="${lo?'bad':'good'}">${r.boxes.length}/${a.requested}</b></span>${r.allow&&r.allow!=='none'&&o.perfect!=null?`<span>Perfect fit <b>${o.perfect}/${a.requested}</b></span>`:''}
         <span>Volume <b>${a.volPct.toFixed(0)}%</b></span>
         <span>Space left <b>${fmtVol(a.free)}</b></span>
         <span>Front/doors <b class="${r.total?(balOk?'good':'bad'):''}">${r.total?fp+'/'+(100-fp):'–'}</b></span>
@@ -1182,7 +1189,8 @@ function renderFill(){
     if(gen!==fillGen) return;
     const it=items[i++]; const unitV=it.l*it.w*it.h;
     const extra=Math.max(1,Math.min(2000,Math.ceil(Math.max(0,cap-loaded)/unitV)+2, it.kg>0?Math.floor(wLeft/it.kg)+1:2000));
-    const tr=packCore(c,state.items,strat.order==='multi'?'volume':strat.order,{item:it,qty:extra});
+    const RS=realSetup(); const rit=RS.items.find(x=>x.id===it.id)||it;
+    const tr=packCore(RS.rc,RS.items,strat.order==='multi'?'volume':strat.order,{item:rit,qty:extra});
     const xi=tr.xItem;
     const n=tr.boxes.filter(b=>b.it===xi).length;
     const lim=tr.left.find(l=>l.it===xi&&l.why==='payload')?'payload':'space';
@@ -1198,12 +1206,12 @@ function renderResults(){
   const nBad=w.filter(x=>x[0]==='bad').length, nWarn=w.filter(x=>x[0]==='warn').length;
   const wb=$('#warnBadge'); wb.hidden=!(nBad+nWarn); wb.textContent=nBad+nWarn; wb.className='badge'+(nBad?'':' warn');
   const lo=a.requested-r.boxes.length;
-  $('#sumChips').innerHTML=`<button class="sumchip ${lo?'bad':(r.boxes.length?'ok':'')}" type="button" data-go="report"><b>${r.boxes.length}/${a.requested}</b> units</button><button class="sumchip" type="button" data-go="report"><b>${a.volPct.toFixed(0)}%</b> volume</button><button class="sumchip" type="button" data-go="report"><b>${fmtVol(a.free)}</b> free</button><button class="sumchip ${a.wtPct>100?'bad':(a.wtPct>95?'warn':'')}" type="button" data-go="report"><b>${a.wtPct.toFixed(0)}%</b> payload</button>${nBad+nWarn?`<button class="sumchip ${nBad?'bad':'warn'}" type="button" data-go="report"><b>${nBad+nWarn}</b> warning${nBad+nWarn>1?'s':''}</button>`:(r.boxes.length?'<button class="sumchip ok" type="button" data-go="report">✓ Load OK</button>':'')}`;
+  $('#sumChips').innerHTML=`<button class="sumchip ${lo?'bad':(r.boxes.length?'ok':'')}" type="button" data-go="report"><b>${r.boxes.length}/${a.requested}</b> units${r.allow&&r.allow!=='none'?' (realistic)':''}</button><button class="sumchip" type="button" data-go="report"><b>${a.volPct.toFixed(0)}%</b> volume</button><button class="sumchip" type="button" data-go="report"><b>${fmtVol(a.free)}</b> free</button><button class="sumchip ${a.wtPct>100?'bad':(a.wtPct>95?'warn':'')}" type="button" data-go="report"><b>${a.wtPct.toFixed(0)}%</b> payload</button>${nBad+nWarn?`<button class="sumchip ${nBad?'bad':'warn'}" type="button" data-go="report"><b>${nBad+nWarn}</b> warning${nBad+nWarn>1?'s':''}</button>`:(r.boxes.length?'<button class="sumchip ok" type="button" data-go="report">✓ Load OK</button>':'')}`;
   updateItemStatus();
   $('#warns').innerHTML=w.map(([k,t,m])=>`<li class="w-${k}"><span class="pill">${t}</span><span>${m}</span></li>`).join('');
   const cls=p=>p>100?'over':(p>90?'hi':'');
   $('#stats').innerHTML=`
-    <div class="stat"><span class="k">Units loaded</span><span class="v">${r.boxes.length}<span style="font-size:14px;color:var(--muted)"> / ${a.requested}</span></span><span class="s">${a.requested-r.boxes.length?(a.requested-r.boxes.length)+' left over':'All units fit'}</span></div>
+    <div class="stat"><span class="k">${r.allow&&r.allow!=='none'?'Units loaded · realistic':'Units loaded · perfect fit'}</span><span class="v">${r.boxes.length}<span style="font-size:14px;color:var(--muted)"> / ${a.requested}</span></span><span class="s">${a.requested-r.boxes.length?(a.requested-r.boxes.length)+' left over':'All units fit'}</span><span class="s" id="pfNote">${perfectTxt(r)?'Without allowance ('+perfectTxt(r)+')':''}</span></div>
     <div class="stat"><span class="k">Volume used</span><span class="v">${a.volPct.toFixed(1)}%</span><div class="bar"><i class="${cls(a.volPct)}" style="width:${Math.min(100,a.volPct)}%"></i></div><span class="s num">${fmtVol(a.used)} of ${fmtVol(a.vol)}</span></div>
     <div class="stat"><span class="k">Payload used</span><span class="v">${a.wtPct.toFixed(1)}%</span><div class="bar"><i class="${cls(a.wtPct)}" style="width:${Math.min(100,a.wtPct)}%"></i></div><span class="s num">${fmtW(r.total)} of ${fmtW(c.payload)}</span></div>
     <div class="stat"><span class="k">Floor length used</span><span class="v">${fmtPos(a.maxX)}</span><span class="s">Free at doors: ${fmtPos(Math.max(0,a.voidLen))}</span></div>
@@ -1270,6 +1278,41 @@ function drawViews(){
 let options=[], recKey='heavy';
 function optScore(o){ const a=o.an, r=o.r; const fp=r.total?a.front/r.total*100:50, lp=r.total?a.leftSide/r.total*100:50;
   return {units:r.boxes.length, bal:Math.max(0,Math.abs(fp-50)-10)+Math.max(0,Math.abs(lp-50)-5), len:a.maxX}; }
+/* ---------- real-world allowance: cartons bulge and loaders need room, so the main plan packs with a margin ---------- */
+const ALLOW={
+  none:{name:'None (perfect fit)',pct:0,dL:0,dW:0,dH:0},
+  tight:{name:'Tight',pct:0,dL:5,dW:1,dH:2},
+  normal:{name:'Normal',pct:0.003,dL:10,dW:2,dH:4},
+  careful:{name:'Careful',pct:0.01,dL:15,dW:4,dH:6}
+};
+function allowKey(){ return ALLOW[state.allow]?state.allow:'normal'; }
+function realSetup(){
+  const A=ALLOW[allowKey()], c=state.c, f=1+A.pct;
+  const rc=Object.assign({},c,{L:c.L-A.dL,W:c.W-A.dW,H:c.H-A.dH});
+  const items=state.items.map(it=>validItem(it)?Object.assign({},it,{l:it.l*f,w:it.w*f,h:it.h*f,_v:it.l*it.w*it.h}):it);
+  return {A,rc,items};
+}
+function packReal(opt){
+  const {A,rc,items}=realSetup();
+  const r=pack(rc,items,opt);
+  if(A.dW){ const dy=A.dW/2; r.boxes.forEach(b=>{ b.y+=dy; }); }
+  r.c=state.c; r.allow=allowKey();
+  return r;
+}
+function perfectTxt(r){ if(!r||r.allow==='none') return ''; const o=options.find(x=>x.key===r.key); return (o&&o.perfect!=null)?'perfect fit '+o.perfect+'/'+(r.boxes.length+r.left.reduce((s,l)=>s+l.n,0)):''; }
+function computePerfect(gen){
+  if(allowKey()==='none'){ options.forEach(o=>o.perfect=o.r.boxes.length); return; }
+  let j=0; const go=()=>{ if(gen!==calcGen) return; const o=options[j++]; o.perfect=pack(state.c,state.items,STRATS[o.key]).boxes.length;
+    if(j<options.length) setTimeout(go,0); else { renderOptions(); const el=document.getElementById('pfNote'); if(el) el.textContent=perfectTxt(result)?'Without allowance ('+perfectTxt(result)+')':''; } };
+  setTimeout(go,30);
+}
+function renderAllow(){
+  const k=allowKey(), A=ALLOW[k];
+  document.querySelectorAll('[data-allow]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.allow===k)));
+  const el=document.getElementById('allowHint'); if(!el) return;
+  el.textContent=k==='none'?'Plans a perfect fit with zero clearance. Real loads usually fit a little less.':`Plans with cartons ${(A.pct*100).toFixed(1)}% larger and the container ${r1(lenOut(A.dL))} ${LU()} shorter, ${r1(lenOut(A.dW))} ${LU()} narrower and ${r1(lenOut(A.dH))} ${LU()} lower, for carton bulge and room to load. All numbers shown are realistic.`;
+}
+document.getElementById('allowOpts').addEventListener('click',ev=>{ const b=ev.target.closest('[data-allow]'); if(!b) return; state.allow=b.dataset.allow; renderAllow(); schedule(); });
 let calcGen=0;
 function calc(){
   const gen=++calcGen, t0=performance.now();
@@ -1278,7 +1321,7 @@ function calc(){
   const done=[]; let i=0;
   const next=()=>{
     if(gen!==calcGen) return;
-    const k=order[i++]; const r=pack(state.c,state.items,STRATS[k]); done.push({key:k,r,an:analyse(r)});
+    const k=order[i++]; const r=packReal(STRATS[k]); done.push({key:k,r,an:analyse(r)});
     if(want&&i===1){ result=r; an=done[0].an; renderResults(); if(options.length) renderOptions(); }
     if(i<order.length){ $('#busy').textContent='Comparing loading options…'; setTimeout(next,0); return; }
     options=done.sort((p,q)=>STRAT_KEYS.indexOf(p.key)-STRAT_KEYS.indexOf(q.key));
@@ -1286,7 +1329,7 @@ function calc(){
     const ranked=options.slice().sort((p,q)=>{ const a=optScore(p),b=optScore(q); return (b.units-a.units)||(a.bal-b.bal)||(a.len-b.len)||(STRAT_KEYS.indexOf(p.key)-STRAT_KEYS.indexOf(q.key)); });
     recKey=ranked[0].key;
     if(!want){ const o=options.find(x=>x.key===recKey); result=o.r; an=o.an; renderResults(); }
-    renderOptions();
+    renderOptions(); computePerfect(gen);
     const ms=performance.now()-t0; $('#busy').textContent='4 options in '+(ms<1000?Math.round(ms)+' ms':(ms/1000).toFixed(1)+' s');
     store('clp.draft',state);
   };
@@ -1648,6 +1691,7 @@ function summaryText(){
   const L=[]; L.push('CONTAINER LOAD PLAN'+(state.planName?' – '+state.planName:''));
   L.push('Date: '+new Date().toLocaleDateString());
   L.push('Loading option: '+(STRATS[r.key]?.name||''));
+  L.push('Real-world allowance: '+ALLOW[allowKey()].name+(perfectTxt(r)?' ('+perfectTxt(r)+' without allowance)':''));
   L.push('Container: '+(PRESETS[state.ctype]?.label||'Custom')+' – inside '+[c.L,c.W,c.H].map(v=>r1(lenOut(v))).join(' x ')+' '+LU()+', payload '+fmtW(c.payload));
   L.push('');
   L.push('Units loaded: '+r.boxes.length+' / '+a.requested);
@@ -1706,6 +1750,7 @@ $('#pdfBtn').onclick=async()=>{
     line('Container load plan'+(state.planName?' - '+state.planName:''),16,true); y+=1;
     line(new Date().toLocaleDateString()+'  |  '+(PRESETS[state.ctype]?.label||'Custom')+'  |  inside '+[c.L,c.W,c.H].map(v=>r1(lenOut(v))).join(' x ')+' '+LU()+'  |  door '+r1(lenOut(c.doorW))+' x '+r1(lenOut(c.doorH))+' '+LU()+'  |  payload '+fmtW(c.payload),9,false,[85,99,111]); y+=2;
     line('Loading option: '+(STRATS[r.key]?.name||''),10,true);
+    line('Real-world allowance: '+ALLOW[allowKey()].name+(perfectTxt(r)?' ('+perfectTxt(r)+' without allowance)':''),9,false,[85,99,111]);
     line('Units loaded '+all+' / '+a.requested+'     Volume used '+a.volPct.toFixed(1)+'%     Space left '+fmtVolA(a.free)+' ('+fmtVolA(a.clearVol)+' clear)     Payload used '+a.wtPct.toFixed(1)+'% ('+fmtW(r.total)+')     Floor length used '+fmtPos(a.maxX)+'     Front/doors '+(r.total?Math.round(a.front/r.total*100):0)+'/'+(r.total?Math.round(a.rear/r.total*100):0)+'     Left/right '+(r.total?Math.round(a.leftSide/r.total*100):0)+'/'+(r.total?Math.round(a.rightSide/r.total*100):0),10,true); y+=2;
     const w=warnings(r,a).filter(x=>x[0]!=='ok');
     w.forEach(x=>line('! '+x[1]+': '+x[2].replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"'),9,false,x[0]==='bad'?[176,38,29]:(x[0]==='warn'?[147,96,15]:[13,88,118])));
