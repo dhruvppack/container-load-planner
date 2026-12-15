@@ -922,7 +922,7 @@ function size3D(){ if(!V.ok) return; const w=V.el.clientWidth, h=V.el.clientHeig
 function render3D(){ if(V.ok) V.ren.render(V.scene,V.cam); }
 function camPose(mode,aspect,c){
   const Lm=c.L/100,Wm=c.W/100,Hm=c.H/100, vf=35*Math.PI/180, hf=2*Math.atan(Math.tan(vf/2)*aspect);
-  const dirs={iso:[0.62,0.62,0.95],top:[0.0001,1,0.0001],side:[0,0.18,1],doors:[1,0.32,0.0001]};
+  const dirs={iso:[0.62,0.62,0.95],top:[0,1,0.001],side:[0,0.18,1],doors:[1,0.32,0.0001]};
   const v=new THREE.Vector3(...dirs[mode]).normalize();
   const span={iso:Math.max(Lm*0.95,Hm*1.6),top:Lm,side:Lm,doors:Math.max(Wm,Hm)*1.3}[mode];
   const spanV={iso:Lm*0.55,top:Wm,side:Hm,doors:Math.max(Wm,Hm)*1.3}[mode];
@@ -1470,7 +1470,7 @@ function pallet3DSize(){ if(!PV.ok) return; const w=PV.el.clientWidth,h=PV.el.cl
 function pallet3DCam(mode){
   if(!PV.ok) return; PV.mode=mode;
   const k=calcState(), Hm=(PR?PR.unitH:k.ph+20)/100, Lm=k.pl/100, Wm=k.pw/100;
-  const dirs={iso:[0.85,0.7,1.05],top:[0.0001,1,0.0001],side:[0,0.12,1],front:[1,0.12,0.0001]};
+  const dirs={iso:[0.85,0.7,1.05],top:[0,1,0.001],side:[0,0.12,1],front:[1,0.12,0.0001]};
   const v=new THREE.Vector3(...dirs[mode]).normalize();
   const rad=0.5*Math.sqrt(Lm*Lm+Wm*Wm+Hm*Hm), vf=35*Math.PI/180, hf=2*Math.atan(Math.tan(vf/2)*(PV.cam.aspect||1));
   const dist=rad/Math.sin(Math.min(vf,hf)/2)*1.02;
