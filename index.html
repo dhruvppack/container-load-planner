@@ -774,6 +774,20 @@ function pack(c,items,opt){
   /* centre each row across the width so left/right stays balanced; optionally centre the block along the length */
   rows.forEach(r=>{ const mn=Math.min(...r.boxes.map(b=>b.y)), mx=Math.max(...r.boxes.map(b=>b.y+b.w)); const dy=(W-(mx-mn))/2-mn; r.boxes.forEach(b=>b.y+=dy); });
   if(c.centerLen&&!opt.balance&&boxes.length){ const mxX=Math.max(...boxes.map(b=>b.x+b.l)); const dx=(L-mxX)/2; if(dx>E){ boxes.forEach(b=>b.x+=dx); rows.forEach(r=>{r.start+=dx;r.end+=dx;}); } }
+  /* split long rows into loading zones of about 1 m so the steps stay useful; a box never lands in an earlier zone than the boxes it stands on */
+  { const out=[];
+    for(const row of rows){
+      const Z=Math.max(100,...row.boxes.map(b=>b.l));
+      if(row.end-row.start<=Z*1.6){ out.push(row); continue; }
+      const zone=new Map(), tops=new Map();
+      row.boxes.forEach(b=>{ zone.set(b,Math.floor((b.x-row.start+E)/Z)); const k=Math.round((b.z+b.h)*10); if(!tops.has(k)) tops.set(k,[]); tops.get(k).push(b); });
+      for(const b of row.boxes.slice().sort((p,q)=>p.z-q.z)){ if(b.z<=E) continue; let zm=zone.get(b);
+        for(const s of (tops.get(Math.round(b.z*10))||[])){ if(s.x<b.x+b.l-E&&s.x+s.l>b.x+E&&s.y<b.y+b.w-E&&s.y+s.w>b.y+E) zm=Math.max(zm,zone.get(s)); }
+        zone.set(b,zm); }
+      const groups=new Map(); row.boxes.forEach(b=>{ const k=zone.get(b); if(!groups.has(k)) groups.set(k,[]); groups.get(k).push(b); });
+      [...groups.keys()].sort((p,q)=>p-q).forEach(k=>{ const bs=groups.get(k); out.push({start:Math.min(...bs.map(b=>b.x)),end:Math.max(...bs.map(b=>b.x+b.l)),boxes:bs}); });
+    }
+    rows.length=0; out.forEach(r=>rows.push(r)); }
   let seq=0;
   rows.forEach(r=>{ r.boxes.sort((a,b)=>(a.z-b.z)||(a.y-b.y)||(a.x-b.x)); r.boxes.forEach(b=>b.seq=++seq); });
   return {c,boxes,rows,left:core.left,total,capped:core.capped,validCount:core.validCount,key:opt.key,xItem:core.xItem};
