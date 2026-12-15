@@ -1761,32 +1761,84 @@ $('#pdfBtn').onclick=async()=>{
     const PW=297,PH=210,m=12,cw=PW-2*m; let y=m;
     const clean=s=>String(s).replace(/[–—]/g,'-').replace(/×/g,'x').replace(/³/g,'3').replace(/²/g,'2').replace(/[^\x20-\x7E -ÿ]/g,'');
     const line=(t,size,bold,col)=>{ doc.setFont('helvetica',bold?'bold':'normal'); doc.setFontSize(size); doc.setTextColor(...(col||[21,33,42])); const ls=doc.splitTextToSize(clean(t),cw); ls.forEach(l=>{ if(y>PH-m){doc.addPage();y=m;} doc.text(l,m,y); y+=size*0.42; }); };
-    line('Container load plan'+(state.planName?' - '+state.planName:''),16,true); y+=1;
-    line(new Date().toLocaleDateString()+'  |  '+(PRESETS[state.ctype]?.label||'Custom')+'  |  inside '+[c.L,c.W,c.H].map(v=>r1(lenOut(v))).join(' x ')+' '+LU()+'  |  door '+r1(lenOut(c.doorW))+' x '+r1(lenOut(c.doorH))+' '+LU()+'  |  payload '+fmtW(c.payload),9,false,[85,99,111]); y+=2;
-    line('Loading option: '+(STRATS[r.key]?.name||''),10,true);
-    line('Real-world allowance: '+ALLOW[allowKey()].name+(perfectTxt(r)?' ('+perfectTxt(r)+' without allowance)':''),9,false,[85,99,111]);
-    line('Units loaded '+all+' / '+a.requested+'     Volume used '+a.volPct.toFixed(1)+'%     Space left '+fmtVolA(a.free)+' ('+fmtVolA(a.clearVol)+' clear)     Payload used '+a.wtPct.toFixed(1)+'% ('+fmtW(r.total)+')     Floor length used '+fmtPos(a.maxX)+'     Front/doors '+(r.total?Math.round(a.front/r.total*100):0)+'/'+(r.total?Math.round(a.rear/r.total*100):0)+'     Left/right '+(r.total?Math.round(a.leftSide/r.total*100):0)+'/'+(r.total?Math.round(a.rightSide/r.total*100):0),10,true); y+=2;
+    const C={ink:[15,34,56],muted:[86,107,129],line:[214,224,235],accent:[10,108,245],sunk:[246,249,252],bad:[217,50,42],ok:[14,154,85],warn:[176,105,0],sig:[255,176,0]};
+    const txt=(t,x,yy,size,bold,col,opt)=>{ doc.setFont('helvetica',bold?'bold':'normal'); doc.setFontSize(size); doc.setTextColor(...(col||C.ink)); doc.text(clean(t),x,yy,opt||{}); };
+    const strip=s=>String(s).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+    const rgb=h=>{ const x=h.replace('#',''); return [parseInt(x.slice(0,2),16),parseInt(x.slice(2,4),16),parseInt(x.slice(4,6),16)]; };
+    const lo=a.requested-all, pf=perfectTxt(r), real=r.allow&&r.allow!=='none', Al=ALLOW[allowKey()];
+    /* ---- page 1: overall result ---- */
+    doc.setFillColor(...C.sig); doc.rect(0,0,PW,2.5,'F');
+    txt('Container load plan'+(state.planName?' - '+state.planName:''),m,m+4,18,true);
+    txt(new Date().toLocaleDateString()+'   |   '+(PRESETS[state.ctype]?.label||'Custom container')+'   |   Loading option: '+(STRATS[r.key]?.name||'')+'   |   Real-world allowance: '+Al.name,m,m+10,9.5,false,C.muted);
+    y=m+16;
+    const fp=r.total?Math.round(a.front/r.total*100):0, lp=r.total?Math.round(a.leftSide/r.total*100):0;
+    const tiles=[
+      [real?'Units loaded (realistic)':'Units loaded',all.toLocaleString('en-US')+' / '+a.requested.toLocaleString('en-US'),(lo?lo+' left over':'All units fit')+(pf?'. Perfect fit '+pf.replace('perfect fit ',''):''),lo?C.bad:C.ok],
+      ['Volume used',a.volPct.toFixed(1)+'%',fmtVolA(a.used)+' of '+fmtVolA(a.vol),C.accent],
+      ['Payload used',a.wtPct.toFixed(1)+'%',fmtW(r.total)+' of '+fmtW(c.payload),a.wtPct>100?C.bad:(a.wtPct>95?C.warn:C.accent)],
+      ['Space left',fmtVolA(a.free),fmtVolA(a.clearVol)+' clear floor-to-roof',C.ok],
+      ['Floor length used',fmtPos(a.maxX),'Free at doors '+fmtPos(Math.max(0,a.voidLen)),C.accent],
+      ['Weight balance',fp+' / '+(100-fp),'Front / doors. Left / right '+lp+' / '+(100-lp),(fp>60||fp<40||lp>55||lp<45)?C.warn:C.ok]];
+    const tg=4, tw=(cw-tg*5)/6, tho=25;
+    tiles.forEach((t,i)=>{ const x=m+i*(tw+tg); doc.setFillColor(...C.sunk); doc.setDrawColor(...C.line); doc.roundedRect(x,y,tw,tho,2,2,'FD'); doc.setFillColor(...t[3]); doc.rect(x,y+2,1.3,tho-4,'F');
+      txt(t[0].toUpperCase(),x+4,y+5.5,6.8,true,C.muted); txt(t[1],x+4,y+13.5,15,true,t[3]===C.accent?C.ink:t[3]);
+      doc.setFontSize(7); doc.splitTextToSize(clean(t[2]),tw-6).slice(0,2).forEach((l,k)=>txt(l,x+4,y+18.5+k*3.2,7,false,C.muted)); });
+    y+=tho+8;
+    const lw=104, rx=m+lw+8, rw=cw-lw-8; const top0=y;
+    txt('Container details',m,y,11,true); let ly=y+6;
+    const crow=[['Type',PRESETS[state.ctype]?.label||'Custom'],['Inside L x W x H',[c.L,c.W,c.H].map(v=>r1(lenOut(v))).join(' x ')+' '+LU()],['Door W x H',r1(lenOut(c.doorW))+' x '+r1(lenOut(c.doorH))+' '+LU()],['Inside volume',fmtVolA(a.vol)],['Max payload',fmtW(c.payload)],['Floor area',M()?((c.L*c.W)/1e4).toFixed(1)+' m2':Math.round(c.L*c.W/929.03)+' ft2'],['Real-world allowance',allowKey()==='none'?Al.name:Al.name+': cartons +'+(Al.pct*100).toFixed(1)+'%, container -'+r1(lenOut(Al.dL))+' / -'+r1(lenOut(Al.dW))+' / -'+r1(lenOut(Al.dH))+' '+LU()+' (L / W / H)']];
+    crow.forEach((cr,i)=>{ doc.setFontSize(8.5); const v=doc.splitTextToSize(clean(cr[1]),lw-46); const hh=5.4+(v.length-1)*3.6; if(i%2===0){ doc.setFillColor(...C.sunk); doc.rect(m,ly-3.7,lw,hh,'F'); } txt(cr[0],m+2,ly,8.5,false,C.muted); v.forEach((l,k)=>txt(l,m+44,ly+k*3.6,8.5,true)); ly+=hh; });
     const w=warnings(r,a).filter(x=>x[0]!=='ok');
-    w.forEach(x=>line('! '+x[1]+': '+x[2].replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&#39;/g,"'").replace(/&quot;/g,'"'),9,false,x[0]==='bad'?[176,38,29]:(x[0]==='warn'?[147,96,15]:[13,88,118])));
-    y+=2;
+    ly+=5;
+    if(w.length){ txt('Warnings',m,ly,11,true); ly+=5.5;
+      w.slice(0,6).forEach(x=>{ const col=x[0]==='bad'?C.bad:(x[0]==='warn'?C.warn:C.accent); doc.setFontSize(8); const ls=doc.splitTextToSize(clean(x[1]+': '+strip(x[2])),lw-6).slice(0,3); doc.setFillColor(...col); doc.circle(m+1.4,ly-1.1,1,'F'); ls.forEach(l=>{ txt(l,m+5,ly,8,false,C.ink); ly+=3.6; }); ly+=1.2; }); }
+    else { txt('No warnings: all units fit within dimensions and payload.',m,ly,8.5,false,C.ok); }
+    txt('3D load plan',rx,top0,11,true);
+    const ov=snapshot3D('#ffffff',1400,760); const ih=rw*760/1400;
+    if(ov){ doc.addImage(ov,'JPEG',rx,top0+3,rw,ih); doc.setDrawColor(...C.line); doc.rect(rx,top0+3,rw,ih); }
+    let gx=rx, gy=top0+3+(ov?ih:0)+5;
+    state.items.filter(validItem).forEach(it=>{ const t=clean(it.name||'Unnamed'); doc.setFontSize(8); const tw2=doc.getTextWidth(t)+10; if(gx+tw2>PW-m){ gx=rx; gy+=4.5; } doc.setFillColor(...rgb(it.color)); doc.rect(gx,gy-2.6,3,3,'F'); txt(t,gx+4.2,gy,8,false,C.ink); gx+=tw2; });
+    /* ---- page 2: product details ---- */
+    doc.addPage(); y=m+4;
+    txt('Product details',m,y,13,true); y+=8;
+    const X=[m+6,m+70,m+112,m+131,m+147,m+167,m+190,m+232,m+252];
+    const hdr=['Item','L x W x H ('+LU()+')','Unit wt','Qty','Volume','Total wt','Handling','Loaded','Left'];
+    doc.setFillColor(...C.sunk); doc.rect(m,y-4.5,cw,7,'F'); hdr.forEach((h,i)=>txt(h.toUpperCase(),X[i],y,7.2,true,C.muted)); y+=7;
+    let tq=0,tl=0,tv=0,tk=0,tlv=0;
+    state.items.filter(validItem).forEach((it,i)=>{
+      const n=r.boxes.filter(b=>b.it.id===it.id).length, left=it.qty-n, uv=it.l*it.w*it.h;
+      tq+=it.qty; tl+=n; tv+=uv*it.qty; tk+=it.kg*it.qty; tlv+=uv*left;
+      doc.setFontSize(8.5); const nm=doc.splitTextToSize(clean(it.name||'Unnamed'),X[1]-X[0]-3);
+      const hand=(it.stack?'Stackable'+(it.maxTop?', max '+fmtW(it.maxTop)+' on top':''):'Nothing on top')+'; '+({fixed:'fixed',floor:'this side up',any:'any way'}[it.rot]);
+      const hl=doc.splitTextToSize(clean(hand),X[7]-X[6]-3); const rows=Math.max(nm.length,hl.length), hh=4+rows*3.8;
+      if(i%2===1){ doc.setFillColor(...C.sunk); doc.rect(m,y-3.8,cw,hh,'F'); }
+      doc.setFillColor(...rgb(it.color)); doc.rect(m+1,y-2.7,3,3,'F');
+      nm.forEach((l,k)=>txt(l,X[0],y+k*3.8,8.5,true));
+      txt([it.l,it.w,it.h].map(v=>r1(lenOut(v))).join(' x '),X[1],y,8.5); txt(fmtW(it.kg),X[2],y,8.5); txt(String(it.qty),X[3],y,8.5);
+      txt(fmtVolA(uv*it.qty),X[4],y,8.5); txt(fmtW(it.kg*it.qty),X[5],y,8.5); hl.forEach((l,k)=>txt(l,X[6],y+k*3.8,8));
+      txt(String(n),X[7],y,8.5,true,C.ok); txt(String(left),X[8],y,8.5,true,left?C.bad:C.ink);
+      y+=hh; if(y>PH-m-14){ doc.addPage(); y=m+4; } });
+    doc.setDrawColor(...C.ink); doc.line(m,y-3,PW-m,y-3); y+=1.5;
+    txt('Total',X[0],y,9,true); txt(String(tq),X[3],y,9,true); txt(fmtVolA(tv),X[4],y,9,true); txt(fmtW(tk),X[5],y,9,true); txt(String(tl),X[7],y,9,true,C.ok); txt(String(tq-tl),X[8],y,9,true,tq-tl?C.bad:C.ink);
+    y+=6; if(tq-tl) txt('Left over: '+(tq-tl)+' units, '+fmtVolA(tlv)+'. Loaded: '+fmtVolA(a.used)+', '+fmtW(r.total)+'.',m,y,8.5,false,C.muted);
+    y+=14; txt('Loading options compared',m,y,13,true); y+=8;
+    const OX=[m+6,m+78,m+118,m+150,m+178,m+206,m+238];
+    doc.setFillColor(...C.sunk); doc.rect(m,y-4.5,cw,7,'F');
+    ['Option',real?'Loaded (realistic)':'Loaded','Perfect fit','Volume used','Space left','Front / doors','Length used'].forEach((h,i)=>txt(h.toUpperCase(),OX[i],y,7.2,true,C.muted)); y+=7;
+    options.forEach(o=>{ const ra=o.r, aa=o.an, f2=ra.total?Math.round(aa.front/ra.total*100):0, lo2=aa.requested-ra.boxes.length;
+      if(o.key===r.key){ doc.setFillColor(255,243,211); doc.rect(m,y-3.8,cw,5.8,'F'); }
+      txt(STRATS[o.key].name+(o.key===recKey?' (recommended)':'')+(o.key===r.key?' - this plan':''),OX[0],y,8.5,o.key===r.key);
+      txt(ra.boxes.length+' / '+aa.requested,OX[1],y,8.5,true,lo2?C.bad:C.ok); txt(o.perfect!=null?o.perfect+' / '+aa.requested:'-',OX[2],y,8.5);
+      txt(aa.volPct.toFixed(1)+'%',OX[3],y,8.5); txt(fmtVolA(aa.free),OX[4],y,8.5); txt(f2+' / '+(100-f2),OX[5],y,8.5); txt(fmtPos(aa.maxX),OX[6],y,8.5); y+=5.8; });
+    /* ---- page 3: top and side views ---- */
+    doc.addPage(); y=m+4; txt('Top and side views',m,y,13,true); y+=8;
     const S=3;
     const top=drawTop(r,a,all,PAL_PRINT), side=drawSide(r,a,all,PAL_PRINT);
     const tf=frame(c,c.W), sf=frame(c,c.H);
     const timg=await svgToPng(top,Math.round(tf.vw*S/2),Math.round(tf.vh*S/2)); const simg=await svgToPng(side,Math.round(sf.vw*S/2),Math.round(sf.vh*S/2));
-    let th=cw*tf.vh/tf.vw, sh=cw*sf.vh/sf.vw; const avail=PH-m-y-12; let scale=Math.min(1,avail/(th+sh)); let iw=cw*scale;
-    th*=scale; sh*=scale;
-    const ov=snapshot3D('#ffffff',1400,560);
-    if(ov){ const oh=Math.min(70,avail*0.45); doc.addPage(); y=m; line('3D overview',13,true); y+=1; doc.addImage(ov,'JPEG',m,y,oh*2.5,oh); y+=oh+6; th=Math.min(th,(PH-m-y-14)*tf.vh/(tf.vh+sf.vh)); sh=th*sf.vh/tf.vh; iw=th*tf.vw/tf.vh; }
-    line('Top view (numbers = loading order)',9,true); doc.addImage(timg,'PNG',m,y,iw,th); y+=th+5;
-    line('Side view (from left side)',9,true); doc.addImage(simg,'PNG',m,y,iw,sh); y+=sh+2;
-    // legend
-    let lx=m; doc.setFontSize(8); state.items.filter(validItem).forEach(it=>{ const hx=it.color.replace('#',''); doc.setFillColor(parseInt(hx.slice(0,2),16),parseInt(hx.slice(2,4),16),parseInt(hx.slice(4,6),16)); if(lx>PW-m-40){lx=m;y+=4;} doc.rect(lx,y-2.4,3,3,'F'); doc.setTextColor(21,33,42); const t=clean(it.name||'Unnamed'); doc.text(t,lx+4,y); lx+=doc.getTextWidth(t)+10; });
-    doc.addPage(); y=m;
-    line('Cargo',13,true); y+=1;
-    const cols=[m,m+90,m+150,m+180,m+200,m+222,m+242]; const hdr=['Item','L x W x H ('+LU()+')','Unit wt','Qty','Loaded','Left','Handling'];
-    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(85,99,111); hdr.forEach((h,i)=>doc.text(h,cols[i],y)); y+=1.5; doc.setDrawColor(200,208,214); doc.line(m,y,PW-m,y); y+=4;
-    doc.setFont('helvetica','normal'); doc.setTextColor(21,33,42);
-    state.items.filter(validItem).forEach(it=>{ const n=r.boxes.filter(b=>b.it.id===it.id).length; const cells=[clean(it.name||'Unnamed').slice(0,48),[it.l,it.w,it.h].map(v=>r1(lenOut(v))).join(' x '),fmtW(it.kg),String(it.qty),String(n),String(it.qty-n),(it.stack?'Stack':'No stack')+', '+({fixed:'fixed',floor:'side up',any:'any'}[it.rot])]; if(it.qty-n) doc.setTextColor(176,38,29); cells.forEach((t,i)=>doc.text(t,cols[i],y)); doc.setTextColor(21,33,42); y+=5.2; });
+    let th=cw*tf.vh/tf.vw, sh=cw*sf.vh/sf.vw; const sc=Math.min(1,(PH-m-y-18)/(th+sh)); th*=sc; sh*=sc; const iw=cw*sc;
+    txt('Top view (numbers = loading order)',m,y,9,true); doc.addImage(timg,'PNG',m,y+2,iw,th); y+=th+9;
+    txt('Side view (seen from the left side)',m,y,9,true); doc.addImage(simg,'PNG',m,y+2,iw,sh); y+=sh+4;
     const thumbs=await makeThumbs('#ffffff',640,400);
     if(thumbs.length){
       doc.addPage(); y=m; line('Loading instructions (front wall to doors, bottom layer first)',13,true); y+=2;
